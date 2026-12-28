@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="auth-body">
+    <div class="auth-shell">
+        <div class="auth-hero">
+            <div class="brand" style="margin-bottom:28px;">
+                <div class="brand-badge">PT</div>
+                <span style="font-size:1.25rem;">PropTax Record System</span>
+            </div>
+            <h1>Smart Municipal Property Tax &amp; Document Portal</h1>
+            <p class="auth-hero-sub">
+                Manage parcel assessments, simulate eco-rebates, settle bills with instant printable receipts, and store verified property deeds in the Document Dropbox.
+            </p>
+            <div class="auth-feature-list">
+                <div class="auth-feature-item">
+                    <span class="auth-dot"></span>
+                    <span><strong>JDBC + MySQL</strong> real-time parcel &amp; payment ledger</span>
+                </div>
+                <div class="auth-feature-item">
+                    <span class="auth-dot"></span>
+                    <span><strong>Verified Document Dropbox</strong> for deeds, surveys &amp; tax receipts</span>
+                </div>
+                <div class="auth-feature-item">
+                    <span class="auth-dot"></span>
+                    <span><strong>Eco-Rebate Simulator</strong> with instant tax calculation</span>
+                </div>
+            </div>
+
+            <div class="demo-box">
+                <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; color:#93c5fd; font-weight:700;">Quick Demo Access</div>
+                <div style="font-size:0.9rem; margin:6px 0 10px; color:#e2e8f0;">
+                    Email: <code>admin@proptax.gov</code> &bull; Password: <code>admin123</code>
+                </div>
+                <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25);" onclick="fillDemo()">
+                    Fill Demo Officer Credentials
+                </button>
+            </div>
+        </div>
+
+        <div class="auth-panel">
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab active" id="tab-signin" onclick="switchTab('signin')">Sign In</button>
+                <button type="button" class="auth-tab" id="tab-signup" onclick="switchTab('signup')">Create Account</button>
+            </div>
+
+            <div id="auth-error" class="alert-error" style="display:none;"></div>
+
+            <!-- Sign In Form -->
+            <form id="signin-form">
+                <div class="form-group" style="margin-bottom:14px;">
+                    <label>Email Address</label>
+                    <input type="email" id="si-email" required placeholder="you@example.com">
+                </div>
+                <div class="form-group" style="margin-bottom:18px;">
+                    <label>Password</label>
+                    <div class="pw-wrap">
+                        <input type="password" id="si-password" required placeholder="Enter your password" style="width:100%;">
+                        <button type="button" class="pw-toggle" onclick="togglePw('si-password', this)">Show</button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%; padding:11px;">Sign In to Portal</button>
+            </form>
+
+            <!-- Create Account Form -->
+            <form id="signup-form" style="display:none;">
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>Full Name</label>
+                    <input type="text" id="su-name" required placeholder="e.g. Aarav Sharma">
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>Email Address</label>
+                    <input type="email" id="su-email" required placeholder="you@example.com">
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>Account Role</label>
+                    <select id="su-role">
+                        <option value="Property Owner">Property Owner</option>
+                        <option value="Tax Officer">Tax Officer</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom:18px;">
+                    <label>Password (min 6 characters)</label>
+                    <div class="pw-wrap">
+                        <input type="password" id="su-password" required minlength="6" placeholder="Create a password" style="width:100%;">
+                        <button type="button" class="pw-toggle" onclick="togglePw('su-password', this)">Show</button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-emerald" style="width:100%; padding:11px;">Create Account &amp; Sign In</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        // If already signed in, go to dashboard
+        apiFetch("/api/auth/me").then(() => {
+            window.location.href = "index.html";
+        }).catch(() => {});
+
+        function switchTab(tab) {
+            document.getElementById("auth-error").style.display = "none";
+            const isSignin = tab === "signin";
+            document.getElementById("tab-signin").classList.toggle("active", isSignin);
+            document.getElementById("tab-signup").classList.toggle("active", !isSignin);
+            document.getElementById("signin-form").style.display = isSignin ? "block" : "none";
+            document.getElementById("signup-form").style.display = isSignin ? "none" : "block";
+        }
+
+        function togglePw(inputId, btn) {
+            const el = document.getElementById(inputId);
+            const show = el.type === "password";
+            el.type = show ? "text" : "password";
+            btn.textContent = show ? "Hide" : "Show";
+        }
+
+        function fillDemo() {
+            switchTab("signin");
+            document.getElementById("si-email").value = "admin@proptax.gov";
+            document.getElementById("si-password").value = "admin123";
+        }
+
+        function showAuthError(msg) {
+            const box = document.getElementById("auth-error");
+            box.textContent = msg;
+            box.style.display = "block";
+        }
+
+        document.getElementById("signin-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            try {
+                await apiFetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        email: document.getElementById("si-email").value,
+                        password: document.getElementById("si-password").value
+                    })
+                });
+                window.location.href = "index.html";
+            } catch (err) {
+                showAuthError(err.message);
+            }
+        });
+
+        document.getElementById("signup-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            try {
+                await apiFetch("/api/auth/register", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        fullName: document.getElementById("su-name").value,
+                        email: document.getElementById("su-email").value,
+                        role: document.getElementById("su-role").value,
+                        password: document.getElementById("su-password").value
+                    })
+                });
+                window.location.href = "index.html";
+            } catch (err) {
+                showAuthError(err.message);
+            }
+        });
+    </script>
+</body>
+</html>

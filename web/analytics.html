@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics &amp; Audit Trail — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Ward Analytics &amp; Live Audit Trail</h1>
+                <p>Visual tax collection breakdown by ward and property type, plus real-time system activity.</p>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <section class="card">
+                <h2 style="font-size:1.15rem; margin-bottom:14px;">Tax Assessment by Ward / Zone</h2>
+                <div id="ward-bars" style="color:var(--muted);">Loading ward analytics...</div>
+            </section>
+
+            <section class="card">
+                <h2 style="font-size:1.15rem; margin-bottom:14px;">Assessment by Property Type</h2>
+                <div id="type-bars" style="color:var(--muted);">Loading property type analytics...</div>
+            </section>
+        </div>
+
+        <section class="card">
+            <h2 style="font-size:1.15rem; margin-bottom:14px;">System Audit Trail (MySQL)</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Action</th>
+                            <th>Description</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-tbody">
+                        <tr><td colspan="3" style="color:var(--muted);">Loading audit logs...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("analytics");
+
+        async function loadAnalytics() {
+            try {
+                const [data, logs] = await Promise.all([
+                    apiFetch("/api/analytics"),
+                    apiFetch("/api/audit-logs")
+                ]);
+
+                const wardEl = document.getElementById("ward-bars");
+                const wards = data.byWard || [];
+                const maxWard = Math.max(1, ...wards.map(w => Number(w.totalTax || 0)));
+                wardEl.innerHTML = wards.length ? wards.map(w => {
+                    const pct = Math.round((Number(w.totalTax) / maxWard) * 100);
+                    return `
+                        <div class="bar-row">
+                            <div class="bar-meta">
+                                <span>${escapeHtml(w.wardZone)} (${w.propertyCount} parcels)</span>
+                                <span>${formatMoney(w.collectedTax)} / ${formatMoney(w.totalTax)}</span>
+                            </div>
+                            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                        </div>
+                    `;
+                }).join("") : "No ward data yet.";
+
+                const typeEl = document.getElementById("type-bars");
+                const types = data.byType || [];
+                const maxType = Math.max(1, ...types.map(t => Number(t.totalTax || 0)));
+                typeEl.innerHTML = types.length ? types.map(t => {
+                    const pct = Math.round((Number(t.totalTax) / maxType) * 100);
+                    return `
+                        <div class="bar-row">
+                            <div class="bar-meta">
+                                <span>${escapeHtml(t.propertyType)} (${t.propertyCount})</span>
+                                <span>${formatMoney(t.totalTax)}</span>
+                            </div>
+                            <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:linear-gradient(90deg,#6366f1,#3b82f6);"></div></div>
+                        </div>
+                    `;
+                }).join("") : "No property type data yet.";
+
+                const auditBody = document.getElementById("audit-tbody");
+                auditBody.innerHTML = logs.length ? logs.map(l => `
+                    <tr>
+                        <td><span class="badge badge-info">${escapeHtml(l.actionType)}</span></td>
+                        <td>${escapeHtml(l.description)}</td>
+                        <td style="font-size:0.82rem;color:var(--muted);">${escapeHtml(l.createdAt)}</td>
+                    </tr>
+                `).join("") : `<tr><td colspan="3" style="color:var(--muted);">No audit entries yet.</td></tr>`;
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        loadAnalytics();
+    </script>
+</body>
+</html>

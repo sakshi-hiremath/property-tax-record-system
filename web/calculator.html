@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Tax Estimator — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Smart Tax Estimator &amp; Eco-Rebate Simulator</h1>
+                <p>Simulate annual property tax with green/citizen rebates and save directly as an official parcel.</p>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <section class="card">
+                <h2 style="font-size:1.15rem; margin-bottom:14px;">Property Parameters</h2>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Property Type</label>
+                        <select id="calc-type">
+                            <option value="Residential">Residential (0.8%)</option>
+                            <option value="Commercial">Commercial (1.5%)</option>
+                            <option value="Industrial">Industrial (1.8%)</option>
+                            <option value="Agricultural">Agricultural (0.4%)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Ward / Zone</label>
+                        <select id="calc-ward">
+                            <option value="North Ward">North Ward</option>
+                            <option value="Central Business District">Central Business District</option>
+                            <option value="South Green Zone">South Green Zone</option>
+                            <option value="East Industrial Park">East Industrial Park</option>
+                            <option value="West Valley">West Valley</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Built-up Area (sq.ft)</label>
+                        <input type="number" id="calc-area" value="2000" min="100" step="50">
+                    </div>
+                    <div class="form-group">
+                        <label>Assessed Market Value ($)</label>
+                        <input type="number" id="calc-value" value="500000" min="1000" step="5000">
+                    </div>
+                </div>
+
+                <h3 style="font-size:1rem; margin-top:20px;">Green &amp; Citizen Rebates (max 35%)</h3>
+                <div class="rebate-grid">
+                    <div class="rebate-card" data-pct="10" onclick="toggleRebate(this)">
+                        <input type="checkbox" style="pointer-events:none; margin-top:3px;">
+                        <div>
+                            <strong>Solar Panels</strong>
+                            <div style="font-size:0.82rem;color:var(--muted);">-10% annual tax</div>
+                        </div>
+                    </div>
+                    <div class="rebate-card" data-pct="5" onclick="toggleRebate(this)">
+                        <input type="checkbox" style="pointer-events:none; margin-top:3px;">
+                        <div>
+                            <strong>Rainwater Harvesting</strong>
+                            <div style="font-size:0.82rem;color:var(--muted);">-5% annual tax</div>
+                        </div>
+                    </div>
+                    <div class="rebate-card" data-pct="15" onclick="toggleRebate(this)">
+                        <input type="checkbox" style="pointer-events:none; margin-top:3px;">
+                        <div>
+                            <strong>Senior Citizen Owner</strong>
+                            <div style="font-size:0.82rem;color:var(--muted);">-15% annual tax</div>
+                        </div>
+                    </div>
+                    <div class="rebate-card" data-pct="5" onclick="toggleRebate(this)">
+                        <input type="checkbox" style="pointer-events:none; margin-top:3px;">
+                        <div>
+                            <strong>Early Bird Filing</strong>
+                            <div style="font-size:0.82rem;color:var(--muted);">-5% annual tax</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+                <div>
+                    <h2 style="font-size:1.15rem; margin-bottom:14px;">Live Tax Breakdown</h2>
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:18px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                            <span style="color:var(--muted);">Base Tax Rate</span>
+                            <strong id="out-rate">0.8%</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                            <span style="color:var(--muted);">Gross Annual Tax</span>
+                            <strong id="out-gross">$4,000.00</strong>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:10px; color:var(--emerald);">
+                            <span>Eco &amp; Citizen Rebate (<span id="out-rebate-pct">0</span>%)</span>
+                            <strong id="out-savings">-$0.00</strong>
+                        </div>
+                        <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-weight:700; font-size:1.05rem;">Net Payable Tax</span>
+                            <span style="font-size:1.85rem; font-weight:800; color:var(--primary);" id="out-net">$4,000.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="quick-register-form" style="margin-top:20px;">
+                    <h3 style="font-size:1rem; margin-bottom:10px;">Save Estimate as Official Parcel</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Parcel ID *</label>
+                            <input type="text" id="reg-parcel" required placeholder="e.g. TX-2026">
+                        </div>
+                        <div class="form-group">
+                            <label>Owner Name *</label>
+                            <input type="text" id="reg-owner" required placeholder="Owner full name">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-emerald" style="width:100%; margin-top:14px;">Save to MySQL Property Registry</button>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("calculator");
+
+        const RATES = { Residential: 0.008, Commercial: 0.015, Industrial: 0.018, Agricultural: 0.004 };
+
+        function toggleRebate(card) {
+            card.classList.toggle("selected");
+            card.querySelector("input").checked = card.classList.contains("selected");
+            recalculate();
+        }
+
+        function getSelectedRebatePct() {
+            let total = 0;
+            document.querySelectorAll(".rebate-card.selected").forEach(c => {
+                total += Number(c.dataset.pct || 0);
+            });
+            return Math.min(35, total);
+        }
+
+        function recalculate() {
+            const type = document.getElementById("calc-type").value;
+            const value = Number(document.getElementById("calc-value").value || 0);
+            const rate = RATES[type] ?? 0.008;
+            const rebatePct = getSelectedRebatePct();
+
+            const gross = value * rate;
+            const savings = gross * (rebatePct / 100);
+            const net = gross - savings;
+
+            document.getElementById("out-rate").textContent = (rate * 100).toFixed(1) + "%";
+            document.getElementById("out-gross").textContent = formatMoney(gross);
+            document.getElementById("out-rebate-pct").textContent = rebatePct;
+            document.getElementById("out-savings").textContent = "-" + formatMoney(savings);
+            document.getElementById("out-net").textContent = formatMoney(net);
+        }
+
+        document.getElementById("calc-type").addEventListener("change", recalculate);
+        document.getElementById("calc-value").addEventListener("input", recalculate);
+
+        document.getElementById("quick-register-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const payload = {
+                parcelId: document.getElementById("reg-parcel").value,
+                ownerName: document.getElementById("reg-owner").value,
+                propertyType: document.getElementById("calc-type").value,
+                wardZone: document.getElementById("calc-ward").value,
+                areaSqft: document.getElementById("calc-area").value,
+                assessedValue: document.getElementById("calc-value").value,
+                ecoRebatePct: String(getSelectedRebatePct()),
+                taxYear: "2026",
+                status: "Pending"
+            };
+            try {
+                await apiFetch("/api/properties", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                showToast(`Saved parcel ${payload.parcelId} to MySQL!`);
+                e.target.reset();
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        });
+
+        recalculate();
+    </script>
+</body>
+</html>

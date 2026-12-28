@@ -1,0 +1,5 @@
+# Copy this file to config/db.properties and set your MySQL password
+db.url=jdbc:mysql://localhost:3306/property_tax_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.user=root
+db.password=YOUR_MYSQL_PASSWORD
+server.port=8080

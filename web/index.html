@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Property Tax Dashboard</h1>
+                <p>Live overview of parcels, tax collections, pending dues, and Dropbox documents.</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="properties.html" class="btn btn-primary">+ Register Property</a>
+                <a href="calculator.html" class="btn btn-outline">Estimate Tax</a>
+            </div>
+        </div>
+
+        <section class="grid-4" id="kpi-grid">
+            <div class="card">
+                <div class="kpi-label">Total Parcels</div>
+                <div class="kpi-value" id="kpi-total">—</div>
+                <div class="kpi-sub" id="kpi-docs">Loading documents...</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Total Assessed Tax</div>
+                <div class="kpi-value" id="kpi-assessed">—</div>
+                <div class="kpi-sub">Current tax year</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Collected Revenue</div>
+                <div class="kpi-value" style="color:var(--emerald);" id="kpi-collected">—</div>
+                <div class="kpi-sub" id="kpi-paid-count">— paid parcels</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Pending / Overdue</div>
+                <div class="kpi-value" style="color:var(--rose);" id="kpi-pending">—</div>
+                <div class="kpi-sub" id="kpi-due-count">— parcels due</div>
+            </div>
+        </section>
+
+        <section class="card" style="margin-bottom:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+                <h2 style="font-size:1.15rem;">Quick Parcel Lookup</h2>
+                <div class="toolbar" style="margin-bottom:0;">
+                    <input type="text" id="quick-search" placeholder="Search Parcel ID, Owner, Ward..." style="min-width:260px;">
+                    <select id="quick-status">
+                        <option value="All">All Statuses</option>
+                        <option value="Paid">Paid</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Overdue">Overdue</option>
+                    </select>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Parcel ID</th>
+                            <th>Owner</th>
+                            <th>Type</th>
+                            <th>Ward / Zone</th>
+                            <th>Tax Amount</th>
+                            <th>Dropbox Docs</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="lookup-tbody">
+                        <tr><td colspan="7" style="color:var(--muted);">Loading records...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("dashboard");
+
+        async function loadDashboard() {
+            try {
+                const stats = await apiFetch("/api/dashboard");
+                document.getElementById("kpi-total").textContent = stats.totalProperties ?? 0;
+                document.getElementById("kpi-docs").textContent = `${stats.totalDocuments ?? 0} files in Document Dropbox`;
+                document.getElementById("kpi-assessed").textContent = formatMoney(stats.totalAssessedTax);
+                document.getElementById("kpi-collected").textContent = formatMoney(stats.collectedTax);
+                document.getElementById("kpi-paid-count").textContent = `${stats.paidCount ?? 0} paid parcels`;
+                document.getElementById("kpi-pending").textContent = formatMoney(stats.pendingTax);
+                document.getElementById("kpi-due-count").textContent = `${(stats.pendingCount ?? 0) + (stats.overdueCount ?? 0)} parcels due (${stats.overdueCount ?? 0} overdue)`;
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        async function loadLookup() {
+            const search = document.getElementById("quick-search").value;
+            const status = document.getElementById("quick-status").value;
+            const tbody = document.getElementById("lookup-tbody");
+            try {
+                const rows = await apiFetch(`/api/properties?search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`);
+                if (!rows.length) {
+                    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">No matching properties found.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = rows.map(p => `
+                    <tr>
+                        <td><strong>${escapeHtml(p.parcelId)}</strong></td>
+                        <td>${escapeHtml(p.ownerName)}</td>
+                        <td>${escapeHtml(p.propertyType)}</td>
+                        <td>${escapeHtml(p.wardZone)}</td>
+                        <td><strong>${formatMoney(p.taxAmount)}</strong></td>
+                        <td><a href="properties.html?dropbox=${p.id}" class="badge badge-info" style="text-decoration:none;">${p.docCount} files</a></td>
+                        <td>${statusBadge(p.status)}</td>
+                    </tr>
+                `).join("");
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="7" style="color:var(--rose);">${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        document.getElementById("quick-search").addEventListener("input", loadLookup);
+        document.getElementById("quick-status").addEventListener("change", loadLookup);
+
+        loadDashboard();
+        loadLookup();
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Compiled Java classes
+out/
+
+# Local DB credentials (use config/db.properties.example as template)
+config/db.properties
+
+# Uploaded Dropbox files
+uploads/
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+*.log

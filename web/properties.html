@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Properties & Document Dropbox — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header">
+            <div>
+                <h1>Property Registry & Document Dropbox</h1>
+                <p>Manage parcel records and drag-and-drop property deeds, tax receipts, or ID proofs into the vault.</p>
+            </div>
+            <button class="btn btn-primary" onclick="openPropertyModal()">+ Add New Property</button>
+        </div>
+
+        <section class="card" style="margin-bottom:24px;">
+            <div class="toolbar">
+                <input type="text" id="filter-search" placeholder="Search parcel, owner, address..." style="flex:1; min-width:220px;">
+                <select id="filter-type">
+                    <option value="All">All Types</option>
+                    <option value="Residential">Residential</option>
+                    <option value="Commercial">Commercial</option>
+                    <option value="Industrial">Industrial</option>
+                    <option value="Agricultural">Agricultural</option>
+                </select>
+                <select id="filter-status">
+                    <option value="All">All Statuses</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Overdue">Overdue</option>
+                </select>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Parcel ID</th>
+                            <th>Owner & Contact</th>
+                            <th>Type / Ward</th>
+                            <th>Assessed Value</th>
+                            <th>Eco Rebate</th>
+                            <th>Annual Tax</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="prop-tbody">
+                        <tr><td colspan="8" style="color:var(--muted);">Loading properties...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Document Dropbox Vault Section -->
+        <section class="card" id="dropbox-section">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+                <div>
+                    <h2 style="font-size:1.2rem;">Document Dropbox Vault</h2>
+                    <p style="color:var(--muted); font-size:0.9rem;">Select a property parcel and drop PDF, image, or document files below.</p>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <select id="dropbox-property-select" style="min-width:220px;"></select>
+                    <select id="dropbox-category">
+                        <option value="Property Deed">Property Deed</option>
+                        <option value="Tax Assessment">Tax Assessment</option>
+                        <option value="Owner ID Proof">Owner ID Proof</option>
+                        <option value="Eco Rebate Certificate">Eco Rebate Certificate</option>
+                        <option value="Other Document">Other Document</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="doc-rules-bar">
+                <strong style="color:#334155;">Accepted Property Files Only:</strong>
+                <span class="doc-pill">Property Deed</span>
+                <span class="doc-pill">Tax Bill / Receipt</span>
+                <span class="doc-pill">Survey / Plan</span>
+                <span class="doc-pill">Owner ID Proof</span>
+                <span class="doc-pill">Eco Rebate Certificate</span>
+                <span style="color:var(--rose); font-weight:600; margin-left:auto;">Resumes, CVs &amp; personal files are blocked</span>
+            </div>
+
+            <div id="dropbox-feedback" style="display:none;"></div>
+
+            <div class="dropbox-zone" id="dropzone">
+                <div class="dropbox-icon">📦</div>
+                <strong>Drag &amp; Drop property documents here</strong> or <span style="color:var(--primary); text-decoration:underline;">browse from computer</span>
+                <div style="color:var(--muted); font-size:0.84rem; margin-top:4px;">Allowed: PDF, PNG, JPG, WEBP, DOCX (max 10 MB). Filename must relate to property/tax/ID.</div>
+                <input type="file" id="file-input" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx" style="display:none;">
+            </div>
+
+            <div class="table-wrap" style="margin-top:18px;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>File Name</th>
+                            <th>Parcel</th>
+                            <th>Category</th>
+                            <th>Size</th>
+                            <th>Uploaded</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="docs-tbody">
+                        <tr><td colspan="6" style="color:var(--muted);">Loading documents...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Add/Edit Property Modal -->
+    <div class="modal-backdrop" id="prop-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="modal-title">Add Property</h2>
+                <button class="btn btn-outline btn-sm" onclick="closePropertyModal()">Close</button>
+            </div>
+            <form id="prop-form">
+                <input type="hidden" id="prop-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Parcel ID *</label>
+                        <input type="text" id="f-parcel" required placeholder="e.g. TX-1006">
+                    </div>
+                    <div class="form-group">
+                        <label>Owner Name *</label>
+                        <input type="text" id="f-owner" required placeholder="Full name">
+                    </div>
+                    <div class="form-group">
+                        <label>Owner Email / Phone</label>
+                        <input type="text" id="f-contact" placeholder="email@example.com">
+                    </div>
+                    <div class="form-group">
+                        <label>Property Type</label>
+                        <select id="f-type">
+                            <option value="Residential">Residential (0.8%)</option>
+                            <option value="Commercial">Commercial (1.5%)</option>
+                            <option value="Industrial">Industrial (1.8%)</option>
+                            <option value="Agricultural">Agricultural (0.4%)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Ward / Zone *</label>
+                        <input type="text" id="f-ward" required placeholder="e.g. North Ward">
+                    </div>
+                    <div class="form-group">
+                        <label>Area (sq.ft) *</label>
+                        <input type="number" id="f-area" required min="1" step="0.01" placeholder="1800">
+                    </div>
+                    <div class="form-group">
+                        <label>Assessed Value ($) *</label>
+                        <input type="number" id="f-value" required min="1" step="0.01" placeholder="450000">
+                    </div>
+                    <div class="form-group">
+                        <label>Tax Year</label>
+                        <input type="number" id="f-year" value="2026" min="2000" max="2100">
+                    </div>
+                    <div class="form-group">
+                        <label>Eco / Citizen Rebate (%)</label>
+                        <input type="number" id="f-rebate" value="0" min="0" max="35" step="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label>Status</label>
+                        <select id="f-status">
+                            <option value="Pending">Pending</option>
+                            <option value="Paid">Paid</option>
+                            <option value="Overdue">Overdue</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label>Street Address</label>
+                    <input type="text" id="f-address" placeholder="Full property address">
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+                    <button type="button" class="btn btn-outline" onclick="closePropertyModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Property</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("properties");
+        let cachedProperties = [];
+
+        async function loadProperties() {
+            const search = document.getElementById("filter-search").value;
+            const type = document.getElementById("filter-type").value;
+            const status = document.getElementById("filter-status").value;
+            const tbody = document.getElementById("prop-tbody");
+
+            try {
+                const rows = await apiFetch(`/api/properties?search=${encodeURIComponent(search)}&type=${encodeURIComponent(type)}&status=${encodeURIComponent(status)}`);
+                cachedProperties = rows;
+                populateDropboxSelect(rows);
+
+                if (!rows.length) {
+                    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--muted);">No properties match your filters.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = rows.map(p => `
+                    <tr>
+                        <td><strong>${escapeHtml(p.parcelId)}</strong><br><span style="font-size:0.78rem;color:var(--muted);">Year ${p.taxYear}</span></td>
+                        <td>${escapeHtml(p.ownerName)}<br><span style="font-size:0.78rem;color:var(--muted);">${escapeHtml(p.ownerContact || "—")}</span></td>
+                        <td>${escapeHtml(p.propertyType)}<br><span style="font-size:0.78rem;color:var(--muted);">${escapeHtml(p.wardZone)}</span></td>
+                        <td>${formatMoney(p.assessedValue)}</td>
+                        <td>${p.ecoRebatePct}%</td>
+                        <td><strong>${formatMoney(p.taxAmount)}</strong></td>
+                        <td>${statusBadge(p.status)}</td>
+                        <td style="white-space:nowrap;">
+                            <button class="btn btn-outline btn-sm" onclick="focusDropbox(${p.id})">Dropbox (${p.docCount})</button>
+                            <button class="btn btn-outline btn-sm" onclick="openPropertyModal(${p.id})">Edit</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteProperty(${p.id}, '${escapeHtml(p.parcelId)}')">Delete</button>
+                        </td>
+                    </tr>
+                `).join("");
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="8" style="color:var(--rose);">${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        function populateDropboxSelect(rows) {
+            const sel = document.getElementById("dropbox-property-select");
+            const current = sel.value || new URLSearchParams(window.location.search).get("dropbox") || "";
+            sel.innerHTML = rows.map(p => `<option value="${p.id}">${escapeHtml(p.parcelId)} — ${escapeHtml(p.ownerName)}</option>`).join("");
+            if (current && rows.some(r => String(r.id) === String(current))) {
+                sel.value = current;
+            }
+        }
+
+        function focusDropbox(propId) {
+            document.getElementById("dropbox-property-select").value = propId;
+            loadDocuments();
+            document.getElementById("dropbox-section").scrollIntoView({ behavior: "smooth" });
+        }
+
+        function openPropertyModal(id = null) {
+            const modal = document.getElementById("prop-modal");
+            const form = document.getElementById("prop-form");
+            form.reset();
+            document.getElementById("prop-id").value = "";
+            document.getElementById("f-parcel").disabled = false;
+
+            if (id) {
+                const p = cachedProperties.find(x => x.id === id);
+                if (!p) return;
+                document.getElementById("modal-title").textContent = `Edit ${p.parcelId}`;
+                document.getElementById("prop-id").value = p.id;
+                document.getElementById("f-parcel").value = p.parcelId;
+                document.getElementById("f-parcel").disabled = true;
+                document.getElementById("f-owner").value = p.ownerName;
+                document.getElementById("f-contact").value = p.ownerContact || "";
+                document.getElementById("f-type").value = p.propertyType;
+                document.getElementById("f-ward").value = p.wardZone;
+                document.getElementById("f-area").value = p.areaSqft;
+                document.getElementById("f-value").value = p.assessedValue;
+                document.getElementById("f-year").value = p.taxYear;
+                document.getElementById("f-rebate").value = p.ecoRebatePct;
+                document.getElementById("f-status").value = p.status;
+                document.getElementById("f-address").value = p.address || "";
+            } else {
+                document.getElementById("modal-title").textContent = "Register New Property";
+            }
+            modal.classList.add("open");
+        }
+
+        function closePropertyModal() {
+            document.getElementById("prop-modal").classList.remove("open");
+        }
+
+        document.getElementById("prop-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = document.getElementById("prop-id").value;
+            const payload = {
+                parcelId: document.getElementById("f-parcel").value,
+                ownerName: document.getElementById("f-owner").value,
+                ownerContact: document.getElementById("f-contact").value,
+                propertyType: document.getElementById("f-type").value,
+                wardZone: document.getElementById("f-ward").value,
+                areaSqft: document.getElementById("f-area").value,
+                assessedValue: document.getElementById("f-value").value,
+                taxYear: document.getElementById("f-year").value,
+                ecoRebatePct: document.getElementById("f-rebate").value,
+                status: document.getElementById("f-status").value,
+                address: document.getElementById("f-address").value
+            };
+            try {
+                if (id) {
+                    await apiFetch(`/api/properties/${id}`, {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    showToast("Property updated in MySQL!");
+                } else {
+                    await apiFetch("/api/properties", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    showToast("New property registered in MySQL!");
+                }
+                closePropertyModal();
+                loadProperties();
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        });
+
+        async function deleteProperty(id, parcelId) {
+            if (!confirm(`Delete parcel ${parcelId} and all its records?`)) return;
+            try {
+                await apiFetch(`/api/properties/${id}`, { method: "DELETE" });
+                showToast(`Deleted parcel ${parcelId}`);
+                loadProperties();
+                loadDocuments();
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        // Document Dropbox Logic
+        const dropzone = document.getElementById("dropzone");
+        const fileInput = document.getElementById("file-input");
+
+        dropzone.addEventListener("click", () => fileInput.click());
+        dropzone.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            dropzone.classList.add("dragover");
+        });
+        dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+        dropzone.addEventListener("drop", (e) => {
+            e.preventDefault();
+            dropzone.classList.remove("dragover");
+            uploadFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener("change", () => {
+            uploadFiles(fileInput.files);
+            fileInput.value = "";
+        });
+
+        function showDropboxFeedback(msg, isError) {
+            const el = document.getElementById("dropbox-feedback");
+            el.className = isError ? "alert-error" : "alert-success";
+            el.textContent = msg;
+            el.style.display = "block";
+        }
+
+        async function uploadFiles(files) {
+            const propId = document.getElementById("dropbox-property-select").value;
+            const category = document.getElementById("dropbox-category").value;
+            if (!propId) {
+                showToast("Please register or select a property first.", true);
+                return;
+            }
+            for (const file of files) {
+                try {
+                    await apiFetch("/api/documents/upload", {
+                        method: "POST",
+                        headers: {
+                            "X-Property-Id": propId,
+                            "X-File-Name": encodeURIComponent(file.name),
+                            "X-Doc-Category": category
+                        },
+                        body: file
+                    });
+                    showDropboxFeedback(`Verified & uploaded "${file.name}" to Document Dropbox.`, false);
+                    showToast(`Uploaded "${file.name}" to Document Dropbox!`);
+                } catch (err) {
+                    showDropboxFeedback(err.message, true);
+                    showToast(err.message, true);
+                }
+            }
+            loadDocuments();
+            loadProperties();
+        }
+
+        async function loadDocuments() {
+            const tbody = document.getElementById("docs-tbody");
+            try {
+                const docs = await apiFetch("/api/documents");
+                if (!docs.length) {
+                    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No files in Document Dropbox yet. Drag and drop a file above!</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = docs.map(d => `
+                    <tr>
+                        <td><strong>${escapeHtml(d.fileName)}</strong></td>
+                        <td>${escapeHtml(d.parcelId)} (${escapeHtml(d.ownerName)})</td>
+                        <td><span class="badge badge-info">${escapeHtml(d.docCategory)}</span></td>
+                        <td>${formatBytes(d.fileSize)}</td>
+                        <td style="font-size:0.82rem;color:var(--muted);">${escapeHtml(d.uploadedAt)}</td>
+                        <td style="white-space:nowrap;">
+                            <a class="btn btn-outline btn-sm" href="/api/documents/download/${d.id}">Download</a>
+                            <button class="btn btn-danger btn-sm" onclick="deleteDoc(${d.id})">Remove</button>
+                        </td>
+                    </tr>
+                `).join("");
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="6" style="color:var(--rose);">${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        async function deleteDoc(docId) {
+            try {
+                await apiFetch(`/api/documents/${docId}`, { method: "DELETE" });
+                showToast("Document removed from Dropbox");
+                loadDocuments();
+                loadProperties();
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        document.getElementById("filter-search").addEventListener("input", loadProperties);
+        document.getElementById("filter-type").addEventListener("change", loadProperties);
+        document.getElementById("filter-status").addEventListener("change", loadProperties);
+
+        loadProperties();
+        loadDocuments();
+    </script>
+</body>
+</html>

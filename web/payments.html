@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing &amp; Receipts — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header no-print">
+            <div>
+                <h1>Tax Billing, Payments &amp; Official Receipts</h1>
+                <p>Settle pending/overdue tax bills via JDBC transaction and generate printable receipts.</p>
+            </div>
+        </div>
+
+        <section class="card no-print" style="margin-bottom:24px;">
+            <h2 style="font-size:1.15rem; margin-bottom:14px;">Pending &amp; Overdue Tax Bills</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Parcel ID</th>
+                            <th>Owner</th>
+                            <th>Ward / Type</th>
+                            <th>Tax Due</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="due-tbody">
+                        <tr><td colspan="6" style="color:var(--muted);">Loading pending bills...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card no-print">
+            <h2 style="font-size:1.15rem; margin-bottom:14px;">Payment History &amp; Receipts</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Receipt No</th>
+                            <th>Parcel ID</th>
+                            <th>Paid By</th>
+                            <th>Method</th>
+                            <th>Amount Paid</th>
+                            <th>Date</th>
+                            <th>Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pay-tbody">
+                        <tr><td colspan="7" style="color:var(--muted);">Loading payment history...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Collect Payment Modal -->
+    <div class="modal-backdrop no-print" id="pay-modal">
+        <div class="modal" style="max-width:480px;">
+            <div class="modal-header">
+                <h2>Collect Tax Payment</h2>
+                <button class="btn btn-outline btn-sm" onclick="closePayModal()">Close</button>
+            </div>
+            <form id="pay-form">
+                <input type="hidden" id="pay-prop-id">
+                <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:14px;">
+                    <div id="pay-summary" style="font-weight:600;"></div>
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>Payment Method</label>
+                    <select id="pay-method">
+                        <option value="UPI / Online">UPI / Online</option>
+                        <option value="Card">Debit / Credit Card</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="Cash">Cash Counter</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label>Paid By</label>
+                    <input type="text" id="pay-by" required>
+                </div>
+                <div class="form-group" style="margin-bottom:16px;">
+                    <label>Notes (Optional)</label>
+                    <input type="text" id="pay-notes" placeholder="e.g. Full annual settlement">
+                </div>
+                <button type="submit" class="btn btn-emerald" style="width:100%;">Confirm Payment &amp; Generate Receipt</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Printable Receipt Modal -->
+    <div class="modal-backdrop" id="receipt-modal">
+        <div class="modal" style="max-width:560px;">
+            <div class="modal-header no-print">
+                <h2>Official Tax Receipt</h2>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn btn-primary btn-sm" onclick="window.print()">Print Receipt</button>
+                    <button class="btn btn-outline btn-sm" onclick="closeReceiptModal()">Close</button>
+                </div>
+            </div>
+            <div class="receipt-box" id="receipt-content"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("payments");
+        let paymentList = [];
+
+        async function loadBillsAndPayments() {
+            const dueBody = document.getElementById("due-tbody");
+            const payBody = document.getElementById("pay-tbody");
+            try {
+                const [props, payments] = await Promise.all([
+                    apiFetch("/api/properties"),
+                    apiFetch("/api/payments")
+                ]);
+                paymentList = payments;
+
+                const dues = props.filter(p => p.status !== "Paid");
+                if (!dues.length) {
+                    dueBody.innerHTML = `<tr><td colspan="6" style="color:var(--emerald);font-weight:600;">All registered properties are Paid!</td></tr>`;
+                } else {
+                    dueBody.innerHTML = dues.map(p => `
+                        <tr>
+                            <td><strong>${escapeHtml(p.parcelId)}</strong></td>
+                            <td>${escapeHtml(p.ownerName)}</td>
+                            <td>${escapeHtml(p.wardZone)} &bull; ${escapeHtml(p.propertyType)}</td>
+                            <td><strong>${formatMoney(p.taxAmount)}</strong></td>
+                            <td>${statusBadge(p.status)}</td>
+                            <td><button class="btn btn-emerald btn-sm" onclick="openPayModal(${p.id}, '${escapeHtml(p.parcelId)}', '${escapeHtml(p.ownerName)}', ${p.taxAmount})">Pay Now</button></td>
+                        </tr>
+                    `).join("");
+                }
+
+                if (!payments.length) {
+                    payBody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">No payments recorded yet.</td></tr>`;
+                } else {
+                    payBody.innerHTML = payments.map(pay => `
+                        <tr>
+                            <td><strong>${escapeHtml(pay.receiptNo)}</strong></td>
+                            <td>${escapeHtml(pay.parcelId)}</td>
+                            <td>${escapeHtml(pay.paidBy)}</td>
+                            <td>${escapeHtml(pay.paymentMethod)}</td>
+                            <td><strong>${formatMoney(pay.amountPaid)}</strong></td>
+                            <td style="font-size:0.82rem;color:var(--muted);">${escapeHtml(pay.paymentDate)}</td>
+                            <td><button class="btn btn-outline btn-sm" onclick="viewReceipt(${pay.id})">View / Print</button></td>
+                        </tr>
+                    `).join("");
+                }
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        function openPayModal(id, parcelId, ownerName, amount) {
+            document.getElementById("pay-prop-id").value = id;
+            document.getElementById("pay-summary").textContent = `${parcelId} — ${ownerName} • Due: ${formatMoney(amount)}`;
+            document.getElementById("pay-by").value = ownerName;
+            document.getElementById("pay-notes").value = "";
+            document.getElementById("pay-modal").classList.add("open");
+        }
+
+        function closePayModal() {
+            document.getElementById("pay-modal").classList.remove("open");
+        }
+
+        document.getElementById("pay-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const payload = {
+                propertyId: document.getElementById("pay-prop-id").value,
+                paymentMethod: document.getElementById("pay-method").value,
+                paidBy: document.getElementById("pay-by").value,
+                notes: document.getElementById("pay-notes").value
+            };
+            try {
+                const receipt = await apiFetch("/api/payments", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                closePayModal();
+                showToast(`Payment recorded! Receipt ${receipt.receiptNo}`);
+                await loadBillsAndPayments();
+                showReceipt(receipt);
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        });
+
+        function viewReceipt(paymentId) {
+            const r = paymentList.find(x => x.id === paymentId);
+            if (r) showReceipt(r);
+        }
+
+        function showReceipt(r) {
+            document.getElementById("receipt-content").innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+                    <div>
+                        <h3 style="font-size:1.2rem;">MUNICIPAL PROPERTY TAX RECEIPT</h3>
+                        <div style="color:var(--muted); font-size:0.85rem;">Official JDBC Verified Payment Record</div>
+                    </div>
+                    <span class="badge badge-paid">PAID</span>
+                </div>
+                <hr style="border:none; border-top:1px dashed #cbd5e1; margin:12px 0;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:0.9rem;">
+                    <div><span style="color:var(--muted);">Receipt No:</span><br><strong>${escapeHtml(r.receiptNo)}</strong></div>
+                    <div><span style="color:var(--muted);">Date:</span><br><strong>${escapeHtml(r.paymentDate)}</strong></div>
+                    <div><span style="color:var(--muted);">Parcel ID:</span><br><strong>${escapeHtml(r.parcelId)}</strong></div>
+                    <div><span style="color:var(--muted);">Tax Year:</span><br><strong>${escapeHtml(r.taxYear)}</strong></div>
+                    <div><span style="color:var(--muted);">Owner:</span><br><strong>${escapeHtml(r.ownerName)}</strong></div>
+                    <div><span style="color:var(--muted);">Paid By:</span><br><strong>${escapeHtml(r.paidBy)}</strong></div>
+                    <div><span style="color:var(--muted);">Ward / Type:</span><br><strong>${escapeHtml(r.wardZone)} (${escapeHtml(r.propertyType)})</strong></div>
+                    <div><span style="color:var(--muted);">Method:</span><br><strong>${escapeHtml(r.paymentMethod)}</strong></div>
+                </div>
+                <hr style="border:none; border-top:1px dashed #cbd5e1; margin:14px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-weight:700;">Total Amount Settled</span>
+                    <span style="font-size:1.5rem; font-weight:800; color:var(--emerald);">${formatMoney(r.amountPaid)}</span>
+                </div>
+                ${r.notes ? `<div style="margin-top:10px; font-size:0.84rem; color:var(--muted);">Notes: ${escapeHtml(r.notes)}</div>` : ""}
+            `;
+            document.getElementById("receipt-modal").classList.add("open");
+        }
+
+        function closeReceiptModal() {
+            document.getElementById("receipt-modal").classList.remove("open");
+        }
+
+        loadBillsAndPayments();
+    </script>
+</body>
+</html>
