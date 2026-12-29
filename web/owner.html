@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Property Portal — Property Tax Record System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <div class="page-header no-print">
+            <div>
+                <span class="badge badge-info" style="margin-bottom:6px;">Property Owner Portal</span>
+                <h1 id="owner-welcome">My Property Tax Portal</h1>
+                <p>View your registered properties, upload deeds to Document Dropbox, and pay or print tax receipts.</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="properties.html" class="btn btn-primary">+ Register / Manage My Property</a>
+                <a href="calculator.html" class="btn btn-outline">Eco-Rebate Estimator</a>
+            </div>
+        </div>
+
+        <section class="grid-4 no-print">
+            <div class="card">
+                <div class="kpi-label">My Properties</div>
+                <div class="kpi-value" id="own-count">—</div>
+                <div class="kpi-sub" id="own-docs">0 files in Dropbox</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">My Total Tax</div>
+                <div class="kpi-value" id="own-total">—</div>
+                <div class="kpi-sub">Current tax year</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">Paid So Far</div>
+                <div class="kpi-value" style="color:var(--emerald);" id="own-paid">—</div>
+                <div class="kpi-sub" id="own-paid-count">0 settled</div>
+            </div>
+            <div class="card">
+                <div class="kpi-label">My Balance Due</div>
+                <div class="kpi-value" style="color:var(--rose);" id="own-due">—</div>
+                <div class="kpi-sub" id="own-due-count">0 pending/overdue</div>
+            </div>
+        </section>
+
+        <section class="card no-print" style="margin-bottom:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+                <h2 style="font-size:1.15rem;">My Registered Properties</h2>
+                <a href="payments.html" class="btn btn-emerald btn-sm">Go to Billing &amp; Pay Bills</a>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Parcel ID</th>
+                            <th>Type &amp; Ward</th>
+                            <th>Assessed Value</th>
+                            <th>Eco Rebate</th>
+                            <th>Annual Tax</th>
+                            <th>Dropbox</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="own-props-tbody">
+                        <tr><td colspan="7" style="color:var(--muted);">Loading your properties...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card no-print">
+            <h2 style="font-size:1.15rem; margin-bottom:14px;">My Payment Receipts</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Receipt No</th>
+                            <th>Parcel ID</th>
+                            <th>Amount Paid</th>
+                            <th>Method</th>
+                            <th>Date</th>
+                            <th>Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody id="own-pays-tbody">
+                        <tr><td colspan="6" style="color:var(--muted);">Loading your receipts...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Printable Receipt Modal -->
+    <div class="modal-backdrop" id="own-receipt-modal">
+        <div class="modal" style="max-width:560px;">
+            <div class="modal-header no-print">
+                <h2>Official Tax Receipt</h2>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn btn-primary btn-sm" onclick="window.print()">Print Receipt</button>
+                    <button class="btn btn-outline btn-sm" onclick="document.getElementById('own-receipt-modal').classList.remove('open')">Close</button>
+                </div>
+            </div>
+            <div class="receipt-box" id="own-receipt-content"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        renderNavbar("dashboard");
+        let myReceipts = [];
+
+        async function loadOwnerPortal() {
+            try {
+                const user = await apiFetch("/api/auth/me");
+                if (user.role === "Tax Officer") {
+                    window.location.href = "index.html";
+                    return;
+                }
+                document.getElementById("owner-welcome").textContent = `Welcome back, ${user.fullName}`;
+
+                const [allProps, allPayments] = await Promise.all([
+                    apiFetch("/api/properties"),
+                    apiFetch("/api/payments")
+                ]);
+
+                const nameLower = (user.fullName || "").trim().toLowerCase();
+                const emailLower = (user.email || "").trim().toLowerCase();
+
+                const myProps = allProps.filter(p =>
+                    (p.ownerName || "").trim().toLowerCase() === nameLower ||
+                    (p.ownerContact || "").trim().toLowerCase() === emailLower
+                );
+
+                const myParcelIds = new Set(myProps.map(p => p.parcelId));
+                myReceipts = allPayments.filter(pay =>
+                    myParcelIds.has(pay.parcelId) ||
+                    (pay.ownerName || "").trim().toLowerCase() === nameLower
+                );
+
+                let totalTax = 0, paidTax = 0, dueTax = 0, paidCount = 0, dueCount = 0, docCount = 0;
+                myProps.forEach(p => {
+                    const amt = Number(p.taxAmount || 0);
+                    totalTax += amt;
+                    docCount += Number(p.docCount || 0);
+                    if (p.status === "Paid") {
+                        paidTax += amt;
+                        paidCount++;
+                    } else {
+                        dueTax += amt;
+                        dueCount++;
+                    }
+                });
+
+                document.getElementById("own-count").textContent = myProps.length;
+                document.getElementById("own-docs").textContent = `${docCount} files in Dropbox`;
+                document.getElementById("own-total").textContent = formatMoney(totalTax);
+                document.getElementById("own-paid").textContent = formatMoney(paidTax);
+                document.getElementById("own-paid-count").textContent = `${paidCount} settled`;
+                document.getElementById("own-due").textContent = formatMoney(dueTax);
+                document.getElementById("own-due-count").textContent = `${dueCount} pending/overdue`;
+
+                const propBody = document.getElementById("own-props-tbody");
+                if (!myProps.length) {
+                    propBody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);">No properties linked to <strong>${escapeHtml(user.fullName)}</strong> yet. Click <strong>+ Register / Manage My Property</strong> above to add yours!</td></tr>`;
+                } else {
+                    propBody.innerHTML = myProps.map(p => `
+                        <tr>
+                            <td><strong>${escapeHtml(p.parcelId)}</strong></td>
+                            <td>${escapeHtml(p.propertyType)} &bull; ${escapeHtml(p.wardZone)}</td>
+                            <td>${formatMoney(p.assessedValue)}</td>
+                            <td>${p.ecoRebatePct}%</td>
+                            <td><strong>${formatMoney(p.taxAmount)}</strong></td>
+                            <td><a href="properties.html?dropbox=${p.id}" class="badge badge-info" style="text-decoration:none;">${p.docCount} docs</a></td>
+                            <td>${statusBadge(p.status)}</td>
+                        </tr>
+                    `).join("");
+                }
+
+                const payBody = document.getElementById("own-pays-tbody");
+                if (!myReceipts.length) {
+                    payBody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No payment receipts yet.</td></tr>`;
+                } else {
+                    payBody.innerHTML = myReceipts.map(r => `
+                        <tr>
+                            <td><strong>${escapeHtml(r.receiptNo)}</strong></td>
+                            <td>${escapeHtml(r.parcelId)}</td>
+                            <td><strong>${formatMoney(r.amountPaid)}</strong></td>
+                            <td>${escapeHtml(r.paymentMethod)}</td>
+                            <td style="font-size:0.82rem;color:var(--muted);">${escapeHtml(r.paymentDate)}</td>
+                            <td><button class="btn btn-outline btn-sm" onclick="showOwnerReceipt(${r.id})">View / Print</button></td>
+                        </tr>
+                    `).join("");
+                }
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        function showOwnerReceipt(id) {
+            const r = myReceipts.find(x => x.id === id);
+            if (!r) return;
+            document.getElementById("own-receipt-content").innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+                    <div>
+                        <h3 style="font-size:1.2rem;">MUNICIPAL PROPERTY TAX RECEIPT</h3>
+                        <div style="color:var(--muted); font-size:0.85rem;">Official JDBC Verified Payment Record</div>
+                    </div>
+                    <span class="badge badge-paid">PAID</span>
+                </div>
+                <hr style="border:none; border-top:1px dashed #cbd5e1; margin:12px 0;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:0.9rem;">
+                    <div><span style="color:var(--muted);">Receipt No:</span><br><strong>${escapeHtml(r.receiptNo)}</strong></div>
+                    <div><span style="color:var(--muted);">Date:</span><br><strong>${escapeHtml(r.paymentDate)}</strong></div>
+                    <div><span style="color:var(--muted);">Parcel ID:</span><br><strong>${escapeHtml(r.parcelId)}</strong></div>
+                    <div><span style="color:var(--muted);">Owner:</span><br><strong>${escapeHtml(r.ownerName)}</strong></div>
+                    <div><span style="color:var(--muted);">Ward / Type:</span><br><strong>${escapeHtml(r.wardZone)} (${escapeHtml(r.propertyType)})</strong></div>
+                    <div><span style="color:var(--muted);">Method:</span><br><strong>${escapeHtml(r.paymentMethod)}</strong></div>
+                </div>
+                <hr style="border:none; border-top:1px dashed #cbd5e1; margin:14px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-weight:700;">Total Amount Settled</span>
+                    <span style="font-size:1.5rem; font-weight:800; color:var(--emerald);">${formatMoney(r.amountPaid)}</span>
+                </div>
+            `;
+            document.getElementById("own-receipt-modal").classList.add("open");
+        }
+
+        loadOwnerPortal();
+    </script>
+</body>
+</html>

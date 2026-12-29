@@ -85,6 +85,27 @@ function renderNavbar(activePage) {
     document.body.prepend(nav);
 
     apiFetch("/api/auth/me").then(user => {
+        window.__currentUser = user;
+        const isOwner = user.role === "Property Owner";
+        const path = window.location.pathname;
+        if (isOwner && (path.endsWith("/index.html") || path === "/" || path.endsWith("/analytics.html"))) {
+            window.location.href = "owner.html";
+            return;
+        }
+        const navLinksEl = nav.querySelector(".nav-links");
+        if (isOwner && navLinksEl) {
+            const ownerPages = [
+                { href: "owner.html", id: "dashboard", label: "My Portal" },
+                { href: "properties.html", id: "properties", label: "My Properties & Dropbox" },
+                { href: "calculator.html", id: "calculator", label: "Tax Estimator" },
+                { href: "payments.html", id: "payments", label: "Billing & Receipts" }
+            ];
+            navLinksEl.innerHTML = ownerPages.map(p =>
+                `<a href="${p.href}" class="${p.id === activePage ? "active" : ""}">${p.label}</a>`
+            ).join("");
+            const brand = nav.querySelector(".brand");
+            if (brand) brand.href = "owner.html";
+        }
         const area = document.getElementById("nav-auth-area");
         if (!area) return;
         area.innerHTML = `

@@ -126,6 +126,12 @@ public class DatabaseManager {
             """);
 
             stmt.executeUpdate("""
+                INSERT INTO portal_users (full_name, email, password_hash, role)
+                SELECT 'Aarav Sharma', 'aarav.sharma@example.com', '43a0d17178a9d26c9e0fe9a74b0b45e38d32f27aed887a008a54bf6e033bf7b9', 'Property Owner'
+                WHERE NOT EXISTS (SELECT 1 FROM portal_users WHERE email = 'aarav.sharma@example.com')
+            """);
+
+            stmt.executeUpdate("""
                 INSERT INTO properties (parcel_id, owner_name, owner_contact, property_type, ward_zone, area_sqft, assessed_value, tax_year, eco_rebate_pct, tax_amount, status, address)
                 SELECT * FROM (
                     SELECT 'TX-1001', 'Aarav Sharma', 'aarav.sharma@example.com', 'Residential', 'North Ward', 1850, 420000.00, 2026, 10.0, 3024.00, 'Paid', '14 Maple Residency, North Ward'

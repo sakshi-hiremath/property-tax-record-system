@@ -34,12 +34,18 @@
 
             <div class="demo-box">
                 <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; color:#93c5fd; font-weight:700;">Quick Demo Access</div>
-                <div style="font-size:0.9rem; margin:6px 0 10px; color:#e2e8f0;">
-                    Email: <code>admin@proptax.gov</code> &bull; Password: <code>admin123</code>
+                <div style="font-size:0.85rem; margin:6px 0 10px; color:#e2e8f0;">
+                    Officer: <code>admin@proptax.gov</code> / <code>admin123</code><br>
+                    Owner: <code>aarav.sharma@example.com</code> / <code>owner123</code>
                 </div>
-                <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25);" onclick="fillDemo()">
-                    Fill Demo Officer Credentials
-                </button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25);" onclick="fillDemo('officer')">
+                        Fill Tax Officer
+                    </button>
+                    <button type="button" class="btn btn-sm" style="background:rgba(16,185,129,0.25); color:#fff; border:1px solid rgba(52,211,153,0.4);" onclick="fillDemo('owner')">
+                        Fill Property Owner
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -98,10 +104,12 @@
 
     <script src="app.js"></script>
     <script>
-        // If already signed in, go to dashboard
-        apiFetch("/api/auth/me").then(() => {
-            window.location.href = "index.html";
-        }).catch(() => {});
+        function redirectByRole(user) {
+            window.location.href = (user && user.role === "Property Owner") ? "owner.html" : "index.html";
+        }
+
+        // If already signed in, go to role-specific dashboard
+        apiFetch("/api/auth/me").then(redirectByRole).catch(() => {});
 
         function switchTab(tab) {
             document.getElementById("auth-error").style.display = "none";
@@ -119,10 +127,15 @@
             btn.textContent = show ? "Hide" : "Show";
         }
 
-        function fillDemo() {
+        function fillDemo(type = "officer") {
             switchTab("signin");
-            document.getElementById("si-email").value = "admin@proptax.gov";
-            document.getElementById("si-password").value = "admin123";
+            if (type === "owner") {
+                document.getElementById("si-email").value = "aarav.sharma@example.com";
+                document.getElementById("si-password").value = "owner123";
+            } else {
+                document.getElementById("si-email").value = "admin@proptax.gov";
+                document.getElementById("si-password").value = "admin123";
+            }
         }
 
         function showAuthError(msg) {
@@ -134,7 +147,7 @@
         document.getElementById("signin-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             try {
-                await apiFetch("/api/auth/login", {
+                const user = await apiFetch("/api/auth/login", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -142,7 +155,7 @@
                         password: document.getElementById("si-password").value
                     })
                 });
-                window.location.href = "index.html";
+                redirectByRole(user);
             } catch (err) {
                 showAuthError(err.message);
             }
@@ -151,7 +164,7 @@
         document.getElementById("signup-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             try {
-                await apiFetch("/api/auth/register", {
+                const user = await apiFetch("/api/auth/register", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -161,7 +174,7 @@
                         password: document.getElementById("su-password").value
                     })
                 });
-                window.location.href = "index.html";
+                redirectByRole(user);
             } catch (err) {
                 showAuthError(err.message);
             }

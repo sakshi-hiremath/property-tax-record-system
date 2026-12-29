@@ -116,15 +116,17 @@
             const dueBody = document.getElementById("due-tbody");
             const payBody = document.getElementById("pay-tbody");
             try {
-                const [props, payments] = await Promise.all([
+                const [user, props, payments] = await Promise.all([
+                    apiFetch("/api/auth/me"),
                     apiFetch("/api/properties"),
                     apiFetch("/api/payments")
                 ]);
+                const isOfficer = user.role === "Tax Officer";
                 paymentList = payments;
 
                 const dues = props.filter(p => p.status !== "Paid");
                 if (!dues.length) {
-                    dueBody.innerHTML = `<tr><td colspan="6" style="color:var(--emerald);font-weight:600;">All registered properties are Paid!</td></tr>`;
+                    dueBody.innerHTML = `<tr><td colspan="6" style="color:var(--emerald);font-weight:600;">All ${isOfficer ? "registered" : "your"} properties are Paid!</td></tr>`;
                 } else {
                     dueBody.innerHTML = dues.map(p => `
                         <tr>
@@ -133,7 +135,10 @@
                             <td>${escapeHtml(p.wardZone)} &bull; ${escapeHtml(p.propertyType)}</td>
                             <td><strong>${formatMoney(p.taxAmount)}</strong></td>
                             <td>${statusBadge(p.status)}</td>
-                            <td><button class="btn btn-emerald btn-sm" onclick="openPayModal(${p.id}, '${escapeHtml(p.parcelId)}', '${escapeHtml(p.ownerName)}', ${p.taxAmount})">Pay Now</button></td>
+                            <td>${isOfficer
+                                ? `<button class="btn btn-emerald btn-sm" onclick="openPayModal(${p.id}, '${escapeHtml(p.parcelId)}', '${escapeHtml(p.ownerName)}', ${p.taxAmount})">Pay Now</button>`
+                                : `<span class="badge badge-pending" title="Only Tax Officers can collect payments and issue receipts">Officer Collection Required</span>`
+                            }</td>
                         </tr>
                     `).join("");
                 }

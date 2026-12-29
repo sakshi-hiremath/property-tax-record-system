@@ -33,14 +33,16 @@ public class AppServer {
     private static final List<String> ALLOWED_EXTENSIONS = List.of(".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx");
     private static final List<String> BLOCKED_KEYWORDS = List.of(
             "resume", "cv", "biodata", "curriculum", "homework", "assignment",
-            "syllabus", "song", "music", "movie", "video", "game", "meme", "wallpaper"
+            "syllabus", "song", "music", "movie", "video", "game", "meme", "wallpaper",
+            "selfie", "snapchat", "instagram", "avatar"
     );
     private static final List<String> PROPERTY_KEYWORDS = List.of(
-            "deed", "tax", "property", "parcel", "tx-", "tx_", "assessment", "receipt",
-            "id", "aadhar", "aadhaar", "pan", "passport", "license", "survey", "lease",
-            "title", "registry", "mutation", "khata", "noc", "solar", "rebate",
-            "blueprint", "plan", "permit", "ownership", "bill", "statement", "proof",
-            "certificate", "agreement", "land", "house", "plot", "flat", "ec"
+            "deed", "sale", "tax", "property", "parcel", "tx-", "tx_", "assessment", "receipt",
+            "aadhar", "aadhaar", "pan_card", "pancard", "passport", "owner_id", "id_proof",
+            "voter_id", "survey", "lease", "title", "registry", "mutation", "khata",
+            "noc", "solar", "rebate", "blueprint", "floorplan", "site_plan", "permit",
+            "ownership", "bill", "statement", "encumbrance", "certificate", "agreement",
+            "land", "house", "plot", "flat"
     );
 
     public static void main(String[] args) throws Exception {
@@ -136,6 +138,24 @@ public class AppServer {
         }
     }
 
+    private static Map<String, Object> getCurrentUser(HttpExchange ex) {
+        String token = getSessionToken(ex);
+        return (token != null) ? SESSIONS.get(token) : null;
+    }
+
+    private static boolean isOwnerRole(Map<String, Object> user) {
+        return user != null && "Property Owner".equalsIgnoreCase(String.valueOf(user.get("role")));
+    }
+
+    private static boolean ownsProperty(Map<String, Object> user, Map<String, Object> prop) {
+        if (user == null || prop == null) return false;
+        String uName = String.valueOf(user.get("fullName")).trim().toLowerCase(Locale.ROOT);
+        String uEmail = String.valueOf(user.get("email")).trim().toLowerCase(Locale.ROOT);
+        String pOwner = String.valueOf(prop.get("ownerName")).trim().toLowerCase(Locale.ROOT);
+        String pContact = String.valueOf(prop.get("ownerContact")).trim().toLowerCase(Locale.ROOT);
+        return (!uName.isEmpty() && uName.equals(pOwner)) || (!uEmail.isEmpty() && uEmail.equals(pContact));
+    }
+
     private static String getSessionToken(HttpExchange ex) {
         List<String> cookies = ex.getRequestHeaders().get("Cookie");
         if (cookies == null) return null;
@@ -166,24 +186,37 @@ public class AppServer {
         String method = ex.getRequestMethod().toUpperCase();
         String path = ex.getRequestURI().getPath();
         Map<String, String> query = parseQuery(ex.getRequestURI().getRawQuery());
+        Map<String, Object> user = getCurrentUser(ex);
 
         try {
             if ("GET".equals(method)) {
                 String idStr = extractTrailingId(path, "/api/properties");
                 if (idStr != null) {
                     Map<String, Object> prop = dao.getPropertyById(Integer.parseInt(idStr));
-                    if (prop == null) sendError(ex, 404, "Property not found");
-                    else sendJson(ex, 200, prop);
+                    if (prop == null) {
+                        sendError(ex, 404, "Property not found");
+                    } else if (isOwnerRole(user) && !ownsProperty(user, prop)) {
+                        sendError(ex, 403, "Access denied to this property");
+                    } else {
+                        sendJson(ex, 200, prop);
+                    }
                 } else {
-                    sendJson(ex, 200, dao.listProperties(
+                    List<Map<String, Object>> props = dao.listProperties(
                             query.get("search"),
                             query.get("status"),
                             query.get("type"),
                             query.get("ward")
-                    ));
+                    );
+                    if (isOwnerRole(user)) {
+                        props = props.stream().filter(p -> ownsProperty(user, p)).toList();
+                    }
+                    sendJson(ex, 200, props);
                 }
             } else if ("POST".equals(method)) {
                 Map<String, String> body = JsonUtil.parseFlatObject(readBody(ex));
+                if (isOwnerRole(user)) {
+                    body.put("status", "Pending");
+                }
                 sendJson(ex, 201, dao.createProperty(body));
             } else if ("PUT".equals(method)) {
                 String idStr = extractTrailingId(path, "/api/properties");
@@ -191,17 +224,37 @@ public class AppServer {
                     sendError(ex, 400, "Property ID required");
                     return;
                 }
+                int propId = Integer.parseInt(idStr);
+                Map<String, Object> existing = dao.getPropertyById(propId);
+                if (existing == null) {
+                    sendError(ex, 404, "Property not found");
+                    return;
+                }
+                if (isOwnerRole(user) && !ownsProperty(user, existing)) {
+                    sendError(ex, 403, "You can only edit your own properties");
+                    return;
+                }
                 Map<String, String> body = JsonUtil.parseFlatObject(readBody(ex));
-                Map<String, Object> updated = dao.updateProperty(Integer.parseInt(idStr), body);
-                if (updated == null) sendError(ex, 404, "Property not found");
-                else sendJson(ex, 200, updated);
+                if (isOwnerRole(user)) {
+                    body.put("status", String.valueOf(existing.get("status")));
+                }
+                Map<String, Object> updated = dao.updateProperty(propId, body);
+                sendJson(ex, 200, updated);
             } else if ("DELETE".equals(method)) {
                 String idStr = extractTrailingId(path, "/api/properties");
                 if (idStr == null) {
                     sendError(ex, 400, "Property ID required");
                     return;
                 }
-                boolean deleted = dao.deleteProperty(Integer.parseInt(idStr));
+                int propId = Integer.parseInt(idStr);
+                if (isOwnerRole(user)) {
+                    Map<String, Object> existing = dao.getPropertyById(propId);
+                    if (existing != null && !ownsProperty(user, existing)) {
+                        sendError(ex, 403, "You can only delete your own properties");
+                        return;
+                    }
+                }
+                boolean deleted = dao.deleteProperty(propId);
                 if (!deleted) sendError(ex, 404, "Property not found");
                 else sendJson(ex, 200, Map.of("deleted", true));
             } else {
@@ -216,10 +269,22 @@ public class AppServer {
 
     private static void handlePayments(HttpExchange ex, PropertyTaxDAO dao) throws IOException {
         String method = ex.getRequestMethod().toUpperCase();
+        Map<String, Object> user = getCurrentUser(ex);
         try {
             if ("GET".equals(method)) {
-                sendJson(ex, 200, dao.listPayments());
+                List<Map<String, Object>> payments = dao.listPayments();
+                if (isOwnerRole(user)) {
+                    String uName = String.valueOf(user.get("fullName")).trim().toLowerCase(Locale.ROOT);
+                    payments = payments.stream()
+                            .filter(pay -> uName.equals(String.valueOf(pay.get("ownerName")).trim().toLowerCase(Locale.ROOT)))
+                            .toList();
+                }
+                sendJson(ex, 200, payments);
             } else if ("POST".equals(method)) {
+                if (user == null || !"Tax Officer".equalsIgnoreCase(String.valueOf(user.get("role")))) {
+                    sendError(ex, 403, "Only authorized Tax Officers can collect payments and issue official receipts.");
+                    return;
+                }
                 Map<String, String> body = JsonUtil.parseFlatObject(readBody(ex));
                 int propertyId = Integer.parseInt(body.getOrDefault("propertyId", "0"));
                 Map<String, Object> receipt = dao.recordPayment(
@@ -285,11 +350,6 @@ public class AppServer {
                 int propertyId = Integer.parseInt(propIdHeader.trim());
                 String decodedName = URLDecoder.decode(rawFileName, StandardCharsets.UTF_8);
                 String safeName = Paths.get(decodedName).getFileName().toString().replaceAll("[^a-zA-Z0-9._-]", "_");
-                String validationError = validatePropertyDocumentName(safeName);
-                if (validationError != null) {
-                    sendError(ex, 400, validationError);
-                    return;
-                }
                 String storedName = UUID.randomUUID().toString().substring(0, 8) + "_" + safeName;
                 byte[] data = ex.getRequestBody().readAllBytes();
                 if (data.length == 0) {
@@ -298,6 +358,12 @@ public class AppServer {
                 }
                 if (data.length > 10 * 1024 * 1024) {
                     sendError(ex, 400, "File exceeds 10 MB limit");
+                    return;
+                }
+                boolean userConfirmed = "true".equalsIgnoreCase(reqHeaders.getFirst("X-Verified-Property-Doc"));
+                String validationError = validatePropertyDocument(safeName, data, userConfirmed);
+                if (validationError != null) {
+                    sendError(ex, 400, validationError);
                     return;
                 }
                 Files.write(UPLOAD_ROOT.resolve(storedName), data);
@@ -371,6 +437,7 @@ public class AppServer {
         }
         byte[] content = Files.readAllBytes(target);
         ex.getResponseHeaders().set("Content-Type", getMimeType(target.toString()));
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.sendResponseHeaders(200, content.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(content);
@@ -405,22 +472,46 @@ public class AppServer {
         sendJson(ex, status, Map.of("error", message));
     }
 
-    private static String validatePropertyDocumentName(String fileName) {
+    private static String validatePropertyDocument(String fileName, byte[] data, boolean userConfirmed) {
         String lower = fileName.toLowerCase(Locale.ROOT);
         boolean extAllowed = ALLOWED_EXTENSIONS.stream().anyMatch(lower::endsWith);
         if (!extAllowed) {
-            return "Unsupported file type for '" + fileName + "'. Only PDF, PNG, JPG, WEBP, or DOCX property documents are allowed.";
+            return "Unsupported file type for '" + fileName + "'. Only PDF, PNG, JPG, WEBP, or DOCX property tax files are allowed.";
+        }
+        if (!hasValidMagicBytes(lower, data)) {
+            return "Rejected '" + fileName + "': File content does not match its extension.";
         }
         for (String blocked : BLOCKED_KEYWORDS) {
             if (lower.contains(blocked)) {
-                return "Rejected '" + fileName + "': Personal or unrelated files (like resumes, assignments, or media) cannot be added. Please upload a property-related document.";
+                return "Rejected '" + fileName + "': Personal photos, resumes, CVs, or unrelated files are not allowed. Upload a property tax image or document only.";
             }
         }
         boolean hasPropertyKeyword = PROPERTY_KEYWORDS.stream().anyMatch(lower::contains);
-        if (!hasPropertyKeyword) {
-            return "Rejected '" + fileName + "': Filename must indicate a property-related document (e.g. deed, tax, parcel, receipt, assessment, survey, id, rebate, ownership, plan).";
+        if (!hasPropertyKeyword && !userConfirmed) {
+            return "NEEDS_CONFIRMATION: Filename '" + fileName + "' does not show a property keyword. Please confirm it is a property-related document.";
         }
         return null;
+    }
+
+    private static boolean hasValidMagicBytes(String lowerName, byte[] data) {
+        if (data == null || data.length < 4) return false;
+        if (lowerName.endsWith(".pdf")) {
+            return data[0] == '%' && data[1] == 'P' && data[2] == 'D' && data[3] == 'F';
+        }
+        if (lowerName.endsWith(".png")) {
+            return (data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G';
+        }
+        if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+            return (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8;
+        }
+        if (lowerName.endsWith(".webp")) {
+            return data.length >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                    && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P';
+        }
+        if (lowerName.endsWith(".docx")) {
+            return data[0] == 'P' && data[1] == 'K';
+        }
+        return false;
     }
 
     private static String extractTrailingId(String path, String prefix) {

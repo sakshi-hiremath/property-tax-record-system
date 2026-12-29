@@ -267,6 +267,14 @@
                 document.getElementById("f-address").value = p.address || "";
             } else {
                 document.getElementById("modal-title").textContent = "Register New Property";
+                if (window.__currentUser && window.__currentUser.role === "Property Owner") {
+                    document.getElementById("f-owner").value = window.__currentUser.fullName || "";
+                    document.getElementById("f-contact").value = window.__currentUser.email || "";
+                    document.getElementById("f-status").value = "Pending";
+                    document.getElementById("f-status").disabled = true;
+                } else {
+                    document.getElementById("f-status").disabled = false;
+                }
             }
             modal.classList.add("open");
         }
@@ -353,27 +361,56 @@
             el.style.display = "block";
         }
 
-        async function uploadFiles(files) {
+        async function uploadSingleFile(file, confirmed = false) {
             const propId = document.getElementById("dropbox-property-select").value;
             const category = document.getElementById("dropbox-category").value;
+            const headers = {
+                "X-Property-Id": propId,
+                "X-File-Name": encodeURIComponent(file.name),
+                "X-Doc-Category": category
+            };
+            if (confirmed) {
+                headers["X-Verified-Property-Doc"] = "true";
+            }
+            await apiFetch("/api/documents/upload", {
+                method: "POST",
+                headers,
+                body: file
+            });
+        }
+
+        async function uploadFiles(files) {
+            const propId = document.getElementById("dropbox-property-select").value;
             if (!propId) {
                 showToast("Please register or select a property first.", true);
                 return;
             }
             for (const file of files) {
                 try {
-                    await apiFetch("/api/documents/upload", {
-                        method: "POST",
-                        headers: {
-                            "X-Property-Id": propId,
-                            "X-File-Name": encodeURIComponent(file.name),
-                            "X-Doc-Category": category
-                        },
-                        body: file
-                    });
+                    await uploadSingleFile(file, false);
                     showDropboxFeedback(`Verified & uploaded "${file.name}" to Document Dropbox.`, false);
                     showToast(`Uploaded "${file.name}" to Document Dropbox!`);
                 } catch (err) {
+                    if (err.message && err.message.startsWith("NEEDS_CONFIRMATION:")) {
+                        const ok = confirm(
+                            `"${file.name}" has a generic filename.\n\nPlease confirm: Is this a valid Property Tax / Deed / Ownership document or image?`
+                        );
+                        if (ok) {
+                            try {
+                                await uploadSingleFile(file, true);
+                                showDropboxFeedback(`Confirmed & uploaded "${file.name}" to Document Dropbox.`, false);
+                                showToast(`Uploaded "${file.name}" to Document Dropbox!`);
+                                continue;
+                            } catch (err2) {
+                                showDropboxFeedback(err2.message, true);
+                                showToast(err2.message, true);
+                                continue;
+                            }
+                        } else {
+                            showDropboxFeedback(`Cancelled upload of "${file.name}". Only property tax documents/images are allowed.`, true);
+                            continue;
+                        }
+                    }
                     showDropboxFeedback(err.message, true);
                     showToast(err.message, true);
                 }
